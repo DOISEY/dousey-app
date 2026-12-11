@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>DOUSEY TRADING</title>
+<style>
+:root{--bg:#f1f4f7;--card:#fff;--ink:#101827;--muted:#66768a;--line:#e1e8ee;--good:#12803f;--bad:#b3243a;--accent:#2b5db0;--chip:#eef2f6}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1420;--card:#152131;--ink:#e8eef6;--muted:#92a3b8;--line:#243449;--good:#38c47c;--bad:#ff7d8d;--accent:#7aa8f5;--chip:#1c2b3e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));padding-block:16px}
+main{max-width:760px;margin:auto;display:grid;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{margin:0;font-size:20px;letter-spacing:.3px}h2{margin:0 0 10px;font-size:15px}
+.sub{color:var(--muted);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{background:var(--chip);border-radius:11px;padding:11px}.stat small{display:block;color:var(--muted);font-size:11px}.stat strong{display:block;font-size:20px;margin-top:3px;font-variant-numeric:tabular-nums}
+.good{color:var(--good)}.bad{color:var(--bad)}.muted{color:var(--muted)}
+input[type=password]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+button{border:0;border-radius:10px;padding:11px 15px;font:inherit;font-weight:700;background:var(--accent);color:#fff;cursor:pointer}
+button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+label.chk{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.list{display:grid;gap:8px}.item{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.item b{font-size:14px}.item small{display:block;color:var(--muted);font-size:11px}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;background:var(--chip)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted)}
+svg{width:100%;height:auto;display:block}
+.note{font-size:12px;color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="lock" class="card" style="margin-top:10vh">
+ <h1>DOUSEY TRADING</h1>
+ <p class="sub">Espace privé. Entre ton code d'accès.</p>
+ <form id="f" style="display:grid;gap:12px;margin-top:12px">
+  <input id="code" type="password" autocomplete="current-password" placeholder="Code d'accès" required>
+  <label class="chk"><input id="keep" type="checkbox"> Rester connecté sur cet appareil</label>
+  <button type="submit" id="go">Ouvrir</button>
+  <div id="err" class="bad" role="alert"></div>
+ </form>
+</section>
+
+<div id="app" hidden style="display:grid;gap:14px">
+ <header>
+  <div><h1>DOUSEY TRADING</h1><div class="sub" id="upd">—</div></div>
+  <div style="display:flex;gap:8px"><button class="sec" id="refresh">Actualiser</button><button class="sec" id="out">Verrouiller</button></div>
+ </header>
+ <section class="card"><h2>Aujourd'hui et cette semaine</h2><div class="grid" id="top"></div></section>
+ <section class="card"><h2>Signaux en cours</h2><div class="list" id="open"></div></section>
+ <section class="card"><h2>Résultat par jour (R)</h2><div id="chart"></div></section>
+ <section class="card"><h2>Derniers résultats</h2><div class="list" id="last"></div></section>
+ <section class="card"><h2>Par actif (30 derniers jours)</h2><div class="scroll"><table><thead><tr><th>Actif</th><th>Trades</th><th>Gagnants</th><th>Net (R)</th></tr></thead><tbody id="pairs"></tbody></table></div></section>
+ <section class="card"><h2>Simulations (argent virtuel)</h2><div class="list" id="sims"></div></section>
+ <p class="note">Les résultats sont en R (1R = le risque pris sur un trade), frais et spread non inclus pour les signaux du robot. Cette application ne passe aucun ordre.</p>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sg=(n,d=1)=>Number.isFinite(+n)?((+n>=0?'+':'')+(+n).toFixed(d)):'—';
+const cls=n=>(+n>=0?'good':'bad');
+let blobSig='',code='';
+function b64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+async function decrypt(blob,code){
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(blob.s),iterations:blob.i,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(blob.n)},key,b64(blob.c));
+ return JSON.parse(new TextDecoder().decode(pt));
+}
+async function load(code){
+ const r=await fetch('data.enc?'+Date.now(),{cache:'no-store'});
+ if(!r.ok)throw new Error('Données indisponibles ('+r.status+'). Le robot n\'a peut-être pas encore publié.');
+ const blob=await r.json();const sig=blob.c;
+ if(sig===blobSig)return null;
+ const data=await decrypt(blob,code);blobSig=sig;return data;
+}
+function ago(iso){const m=Math.max(0,Math.round((Date.now()-new Date(iso))/60000));return m<2?'à l\'instant':m<90?'il y a '+m+' min':m<2880?'il y a '+Math.round(m/60)+' h':'il y a '+Math.round(m/1440)+' j'}
+function render(d){
+ $('upd').textContent='Mis à jour '+ago(d.updated)+' · '+new Date(d.updated).toLocaleString('fr-FR');
+ const todayR=(d.days.find(x=>x.date===d.today)||{r:0}).r;
+ $('top').innerHTML=[
+  ['Net du jour',sg(todayR)+' R',cls(todayR)],['Net semaine',sg(d.week.r)+' R',cls(d.week.r)],
+  ['Signaux du jour',d.signals_today,''],['Pertes du jour',d.losses_today,''],['En cours',d.open.length,''],['Trades de la semaine',d.week.n,'']
+ ].map(([a,b,c])=>`<div class="stat"><small>${a}</small><strong class="${c}">${esc(b)}</strong></div>`).join('');
+ $('open').innerHTML=d.open.length?d.open.map(s=>`<div class="item"><div><b>${esc(s.pair)} ${esc(s.side)}</b><small>Entrée ${esc(s.entry)} · SL ${esc(s.sl)} · TP1 ${esc(s.tp1??'—')} · TP2 ${esc(s.tp2??'—')}</small></div><span class="pill">${s.stage===1?'TP1 pris':'ouvert'}</span></div>`).join(''):'<div class="muted">Aucun signal en cours.</div>';
+ // graphique
+ const ds=d.days.slice(-14),W=640,H=170,pad=26;
+ if(ds.length){
+  const mx=Math.max(1,...ds.map(x=>Math.abs(x.r))),bw=(W-pad*2)/ds.length,y0=H/2;
+  const bars=ds.map((x,i)=>{const h=Math.abs(x.r)/mx*(H/2-20),X=pad+i*bw+bw*.18;return `<rect x="${X}" y="${x.r>=0?y0-h:y0}" width="${bw*.64}" height="${Math.max(1,h)}" rx="3" fill="var(${x.r>=0?'--good':'--bad'})"/><text x="${X+bw*.32}" y="${H-4}" font-size="9" text-anchor="middle" fill="var(--muted)">${x.date.slice(8)}</text><text x="${X+bw*.32}" y="${x.r>=0?y0-h-3:y0+h+10}" font-size="9" text-anchor="middle" fill="var(--ink)">${sg(x.r)}</text>`}).join('');
+  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Résultat par jour en R"><line x1="${pad}" x2="${W-pad}" y1="${y0}" y2="${y0}" stroke="var(--line)"/>${bars}</svg>`;
+ }else $('chart').innerHTML='<div class="muted">Pas encore de résultats.</div>';
+ const last=d.history.slice(-15).reverse();
+ $('last').innerHTML=last.length?last.map(h=>`<div class="item"><div><b>${esc(h.pair)} ${esc(h.side)}</b><small>${esc((h.closed||'').slice(0,16).replace('T',' '))} · ${esc(h.result)}</small></div><b class="${cls(h.r)}">${sg(h.r,2)} R</b></div>`).join(''):'<div class="muted">Aucun résultat.</div>';
+ const since=new Date(Date.now()-30*864e5).toISOString().slice(0,10),pm={};
+ d.history.filter(h=>(h.closed||'').slice(0,10)>=since).forEach(h=>{const x=pm[h.pair]||(pm[h.pair]={n:0,w:0,r:0});x.n++;if(h.r>0)x.w++;x.r+=+h.r||0});
+ $('pairs').innerHTML=Object.entries(pm).sort((a,b)=>b[1].r-a[1].r).map(([p,x])=>`<tr><td>${esc(p)}</td><td>${x.n}</td><td>${x.w}</td><td class="${cls(x.r)}">${sg(x.r)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">—</td></tr>';
+ const v=d.v8,s=d.straddle;
+ $('sims').innerHTML=`<div class="item"><div><b>V8 · BTCUSD</b><small>${v.n} trades clos · solde virtuel ${v.balance==null?'—':(+v.balance).toFixed(2)+' $'}${v.position?' · position ouverte':''}</small></div><div style="text-align:right"><b class="${v.exp_r==null?'':cls(v.exp_r)}">${v.exp_r==null?'—':sg(v.exp_r,2)+' R/trade'}</b><small class="muted">après coûts</small></div></div>
+ <div class="item"><div><b>Straddle or 13:30 UTC</b><small>${s.n} trades · ${s.none} jour(s) sans ordre touché</small></div><div style="text-align:right"><b class="${s.exp_news==null?'':cls(s.exp_news)}">${s.exp_news==null?'—':sg(s.exp_news,2)+' R/trade'}</b><small class="muted">coûts annonces · sans coûts ${s.exp_gross==null?'—':sg(s.exp_gross,2)}</small></div></div>`;
+}
+async function open_(c,remember){
+ $('err').textContent='';$('go').disabled=true;$('go').textContent='Vérification…';
+ try{const d=await load(c);code=c;if(remember){try{localStorage.setItem('dousey_code',c)}catch(e){}}
+  if(d){render(d)}$('lock').hidden=true;$('app').hidden=false;
+ }catch(e){$('err').textContent=e.name==='OperationError'?'Code incorrect.':e.message;try{localStorage.removeItem('dousey_code')}catch(_){}}
+ finally{$('go').disabled=false;$('go').textContent='Ouvrir'}
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();open_($('code').value,$('keep').checked)});
+$('refresh').addEventListener('click',async()=>{try{blobSig='';const d=await load(code);if(d)render(d)}catch(e){$('upd').textContent=e.message}});
+$('out').addEventListener('click',()=>{try{localStorage.removeItem('dousey_code')}catch(e){}code='';blobSig='';$('app').hidden=true;$('lock').hidden=false;$('code').value=''});
+setInterval(async()=>{if(code&&!document.hidden){try{const d=await load(code);if(d)render(d)}catch(e){}}},120000);
+try{const c=localStorage.getItem('dousey_code');if(c){$('keep').checked=true;open_(c,true)}}catch(e){}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
