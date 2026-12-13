@@ -30,6 +30,7 @@ canvas{display:block;width:100%;touch-action:none;border-radius:10px;background:
 .good{color:var(--good)}.bad{color:var(--bad)}.muted{color:var(--muted)}
 .note{font-size:12px;color:var(--muted)}
 #msg{min-height:18px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -44,6 +45,8 @@ canvas{display:block;width:100%;touch-action:none;border-radius:10px;background:
  <div class="row" id="tfs"></div>
  <div class="row" id="inds"></div>
  <div class="row" id="tools"></div>
+ <div class="row" id="sigrow"></div>
+ <form id="sigf" class="row" hidden style="gap:8px"><input id="sigcode" type="password" autocomplete="current-password" placeholder="Code d'accès" style="flex:1;min-width:140px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit"><button class="on" type="submit">Afficher</button></form>
  <div id="msg" class="note" role="status"></div>
 </section>
 
@@ -59,6 +62,7 @@ canvas{display:block;width:100%;touch-action:none;border-radius:10px;background:
  <p class="note" id="verdict" style="margin-top:10px"></p>
 </section>
 
+<p class="note">Pour l'or, les niveaux de tes signaux sont ceux de MT5 : ils peuvent être décalés de quelques dollars par rapport à PAXG.</p>
 <p class="note">Données publiques Binance (cryptos, et l'or via PAXG, un jeton adossé à l'or). Les paires forex (EURUSD, yens) ne sont pas disponibles ici. Cet outil aide à lire le marché, il ne donne aucun conseil et ne passe aucun ordre.</p>
 <p class="note"><b>Avertissement : le trading comporte un risque élevé de perte, pouvant aller jusqu'à la totalité du capital. Aucun gain n'est garanti, et les résultats passés ou simulés ne prédisent pas les résultats futurs.</b></p>
 </main>
@@ -70,7 +74,7 @@ const $=id=>document.getElementById(id);
 const ASSETS=[['BTCUSDT','BTCUSD'],['ETHUSDT','ETHUSD'],['SOLUSDT','SOLUSD'],['BNBUSDT','BNBUSD'],['XRPUSDT','XRPUSD'],['ADAUSDT','ADAUSD'],['LINKUSDT','LINKUSD'],['DOTUSDT','DOTUSD'],['LTCUSDT','LTCUSD'],['TRXUSDT','TRXUSD'],['BCHUSDT','BCHUSD'],['XMRUSDT','XMRUSD'],['UNIUSDT','UNIUSD'],['ETCUSDT','ETCUSD'],['PAXGUSDT','XAUUSD (or via PAXG)']];
 const TFS=[['1m','M1',60000],['5m','M5',300000],['15m','M15',900000],['30m','M30',1800000],['1h','H1',3600000],['4h','H4',14400000],['1d','D1',86400000]];
 const HOSTS=['https://api.binance.com','https://data-api.binance.vision'];
-const st={sym:'BTCUSDT',tf:'1h',bars:[],h4:[],n:90,off:0,ind:{e20:true,e50:true,e200:true,rsi:true,lvl:true,reg:true},draw:false,pending:null,lines:[]};
+const st={sym:'BTCUSDT',tf:'1h',bars:[],h4:[],n:90,off:0,ind:{e20:true,e50:true,e200:true,rsi:true,lvl:true,reg:true},draw:false,pending:null,lines:[],sig:null,showSig:false};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 
 /* ---------- données ---------- */
@@ -110,6 +114,15 @@ let geo={};
 function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,3);const w=Math.round(r.width*d),h=Math.round(r.height*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);return{x,W:r.width,H:r.height}}
 function fmt(v){const a=Math.abs(v);return a>=1000?v.toFixed(2):a>=10?v.toFixed(3):a>=1?v.toFixed(4):v.toFixed(5)}
 function view(){const b=st.bars,n=Math.max(20,Math.min(st.n,b.length)),end=b.length-st.off,start=Math.max(0,end-n);return{start,end,n:end-start}}
+function sigView(){
+ const out={levels:[],marks:[]};if(!st.showSig||!st.sig)return out;
+ const pr=pairOf(st.sym),per=TFS.find(t=>t[0]===st.tf)[2];
+ const col=getComputedStyle(document.documentElement);const up=col.getPropertyValue('--up').trim(),dn=col.getPropertyValue('--down').trim(),acc=col.getPropertyValue('--accent').trim();
+ for(const s of st.sig.open||[]){if(s.pair!==pr)continue;
+  [['Entrée',s.entry,acc,false],['SL',s.sl,dn,true],['TP1',s.tp1,up,true],['TP2',s.tp2,up,true]].forEach(([t,p,c,dash])=>{if(Number.isFinite(+p)&&p!==null)out.levels.push({t,p:+p,c,dash})});
+  const t=tms(s.opened);if(!isNaN(t))out.marks.push({t,sell:/VENTE|SELL/i.test(s.side||''),r:null})}
+ for(const h of st.sig.history||[]){if(h.pair!==pr)continue;const t=tms(h.opened);if(isNaN(t))continue;out.marks.push({t,sell:/VENTE|SELL/i.test(h.side||''),r:Number.isFinite(+h.r)?+h.r:null})}
+ return out}
 function draw(){
  const b=st.bars;if(!b.length)return;
  const{x,W,H}=fit($('main'));const ink=css('--ink'),mut=css('--muted'),line=css('--line'),up=css('--up'),dn=css('--down'),acc=css('--accent');
@@ -117,6 +130,8 @@ function draw(){
  const closes=b.map(v=>v.c),e20=ema(closes,20),e50=ema(closes,50),e200=ema(closes,200);
  const V=view();const PW=W-62,PH=H-22;const bw=PW/(V.n+0.5);
  let lo=Infinity,hi=-Infinity;for(let i=V.start;i<V.end;i++){lo=Math.min(lo,b[i].l);hi=Math.max(hi,b[i].h)}
+ const SG=sigView();const lastP=b[b.length-1].c;
+ for(const L of SG.levels){if(Math.abs(L.p-lastP)/lastP<0.12){lo=Math.min(lo,L.p);hi=Math.max(hi,L.p)}}
  const pad=(hi-lo)*0.06||hi*0.002;lo-=pad;hi+=pad;
  const Y=p=>PH-(p-lo)/(hi-lo)*PH;const X=i=>(i-V.start+0.5)*bw;
  geo={V,bw,lo,hi,PH,PW,Y,X};
@@ -137,6 +152,9 @@ function draw(){
  /* moyennes */
  const ma=(arr,col)=>{x.strokeStyle=col;x.lineWidth=1.6;x.beginPath();let s=false;for(let i=V.start;i<V.end;i++){if(isNaN(arr[i])){s=false;continue}const px=X(i),py=Y(arr[i]);if(!s){x.moveTo(px,py);s=true}else x.lineTo(px,py)}x.stroke()};
  if(st.ind.e20)ma(e20,'#e0a100');if(st.ind.e50)ma(e50,'#2b8de0');if(st.ind.e200)ma(e200,'#a24bd6');
+ /* signaux du robot */
+ for(const L of SG.levels){const y=Y(L.p);if(y<-5||y>PH+5)continue;x.strokeStyle=L.c;x.lineWidth=1.8;x.setLineDash(L.dash?[6,4]:[]);x.beginPath();x.moveTo(0,y);x.lineTo(PW,y);x.stroke();x.setLineDash([]);x.fillStyle=L.c;x.font='bold 11px system-ui';x.textAlign='right';x.textBaseline='bottom';x.fillText(L.t+' '+fmt(L.p),PW-4,y-2);x.font='11px system-ui'}
+ for(const M of SG.marks){const i=Math.floor((M.t-b[0].t)/per);if(i<V.start||i>=V.end)continue;const cx=X(i),cy=Y(b[i].c);const sell=M.sell;x.fillStyle=sell?dn:up;x.beginPath();if(sell){x.moveTo(cx,cy-4);x.lineTo(cx-7,cy-17);x.lineTo(cx+7,cy-17)}else{x.moveTo(cx,cy+4);x.lineTo(cx-7,cy+17);x.lineTo(cx+7,cy+17)}x.closePath();x.fill();if(M.r!=null){x.fillStyle=M.r>=0?up:dn;x.font='bold 10px system-ui';x.textAlign='center';x.textBaseline=sell?'bottom':'top';x.fillText((M.r>=0?'+':'')+(+M.r).toFixed(1)+'R',cx,sell?cy-19:cy+19);x.font='11px system-ui'}}
  /* lignes manuelles */
  for(const L of st.lines){const i1=(L.a.t-b[0].t)/per,i2=(L.b.t-b[0].t)/per;if(i1===i2)continue;const m=(L.b.p-L.a.p)/(i2-i1);const p0=L.a.p+m*(V.start-0.5-i1),p1=L.a.p+m*(V.end-i1);x.strokeStyle=acc;x.lineWidth=2;x.beginPath();x.moveTo(X(V.start-0.5),Y(p0));x.lineTo(X(V.end),Y(p1));x.stroke()}
  if(st.pending){const i1=(st.pending.t-b[0].t)/per,px=X(i1),py=Y(st.pending.p);x.fillStyle=acc;x.beginPath();x.arc(px,py,5,0,7);x.fill()}
@@ -157,6 +175,24 @@ function drawRsi(b,V,X,PW){
  x.fillStyle=mut;x.textAlign='left';x.fillText('RSI 14',6,8);
 }
 
+/* ---------- signaux du robot (donnees chiffrees, meme code que le tableau de bord) ---------- */
+function b64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+async function decrypt(blob,code){
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(blob.s),iterations:blob.i,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(blob.n)},key,b64(blob.c))));
+}
+async function loadSig(code){
+ const r=await fetch('data.enc?'+Date.now(),{cache:'no-store'});
+ if(!r.ok)throw Error('Données indisponibles ('+r.status+')');
+ st.sig=await decrypt(await r.json(),code);
+}
+async function trySig(code,remember){
+ try{await loadSig(code);st.showSig=true;$('sigf').hidden=true;if(remember){try{localStorage.setItem('dousey_code',code)}catch(e){}}msg('');buttons();draw();return true}
+ catch(e){st.sig=null;msg(e.name==='OperationError'?'Code incorrect.':e.message);return false}
+}
+const pairOf=s=>s==='PAXGUSDT'?'XAUUSD':s.replace('USDT','USD');
+const tms=v=>{if(!v)return NaN;const x=String(v);return Date.parse(/([zZ]|[+-]\d\d:?\d\d)$/.test(x)?x:x+'Z')};
 /* ---------- lecture ---------- */
 function summary(b){const c=b.map(v=>v.c),e50=ema(c,50),e200=ema(c,200),a=adx(b),r=rsi(c),t=atr(b);const price=c[c.length-1],E50=last(e50),E200=last(e200),A=last(a),R=last(r),T=last(t);
  let trend='indéterminée',cls='muted';if(!isNaN(E50)&&!isNaN(E200)&&!isNaN(A)){if(A<22){trend='faible (ADX < 22)';}else if(E50>E200){trend='haussière';cls='good'}else{trend='baissière';cls='bad'}}
@@ -184,6 +220,7 @@ function buttons(){
  $('tfs').innerHTML=TFS.map(t=>`<button data-tf="${t[0]}" class="${st.tf===t[0]?'on':''}">${t[1]}</button>`).join('');
  const I=[['e20','EMA 20'],['e50','EMA 50'],['e200','EMA 200'],['rsi','RSI'],['lvl','Niveaux'],['reg','Tendance auto']];
  $('inds').innerHTML=I.map(i=>`<button data-ind="${i[0]}" class="${st.ind[i[0]]?'on':''}">${i[1]}</button>`).join('');
+ $('sigrow').innerHTML=`<button data-t="sig" class="${st.showSig&&st.sig?'on':''}">Mes signaux sur le graphique</button>`;
  $('tools').innerHTML=`<button data-t="draw" class="${st.draw?'on':''}">Tracer une ligne</button><button data-t="clear">Effacer mes lignes</button><button data-t="zin" aria-label="Zoom avant">+</button><button data-t="zout" aria-label="Zoom arrière">−</button><button data-t="now">Revenir au présent</button>`;
 }
 async function load(first){
@@ -198,6 +235,12 @@ async function load(first){
 $('asset').addEventListener('change',e=>{st.sym=e.target.value;st.off=0;st.pending=null;loadLines();load(true)});
 $('tfs').addEventListener('click',e=>{const t=e.target.dataset.tf;if(!t)return;st.tf=t;st.off=0;st.pending=null;buttons();loadLines();load(true)});
 $('inds').addEventListener('click',e=>{const k=e.target.dataset.ind;if(!k)return;st.ind[k]=!st.ind[k];buttons();draw()});
+$('sigrow').addEventListener('click',async e=>{if(e.target.dataset.t!=='sig')return;
+ if(st.sig){st.showSig=!st.showSig;buttons();draw();return}
+ let c=null;try{c=localStorage.getItem('dousey_code')}catch(_){}
+ if(c&&await trySig(c,false))return;
+ $('sigf').hidden=false;msg('Tape ton code d\'accès pour afficher tes signaux. Il reste sur ton téléphone.');$('sigcode').focus()});
+$('sigf').addEventListener('submit',async e=>{e.preventDefault();$('sigcode').value&&await trySig($('sigcode').value,true)});
 $('tools').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;
  if(t==='draw'){st.draw=!st.draw;st.pending=null;msg(st.draw?'Touche le premier point sur le graphique.':'')}
  if(t==='clear'){st.lines=[];st.pending=null;saveLines()}
@@ -221,6 +264,7 @@ function tap(e){const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clie
 window.addEventListener('resize',draw);
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>setTimeout(draw,50));
 setInterval(()=>{if(!document.hidden)load(false)},20000);
+setInterval(async()=>{if(st.sig&&!document.hidden){try{let c=localStorage.getItem('dousey_code');if(c){await loadSig(c);draw()}}catch(e){}}},120000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(false)});
 
 buttons();loadLines();load(true);

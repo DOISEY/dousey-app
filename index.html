@@ -54,6 +54,8 @@ svg{width:100%;height:auto;display:block}
  <section class="card"><h2>Aujourd'hui et cette semaine</h2><div class="grid" id="top"></div></section>
  <section class="card"><h2>Signaux en cours</h2><div class="list" id="open"></div></section>
  <section class="card"><h2>Résultat par jour (R)</h2><div id="chart"></div></section>
+ <section class="card"><h2>Statistiques</h2><div class="note" id="stn" style="margin:-4px 0 10px"></div><div class="grid" id="st"></div><div id="eq" style="margin-top:12px"></div>
+  <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Groupe</th><th>Trades</th><th>Gagn.</th><th>Net R</th><th>Moy. R</th></tr></thead><tbody id="stg"></tbody></table></div></section>
  <section class="card"><h2>Derniers résultats</h2><div class="list" id="last"></div></section>
  <section class="card"><h2>Par actif (30 derniers jours)</h2><div class="scroll"><table><thead><tr><th>Actif</th><th>Trades</th><th>Gagnants</th><th>Net (R)</th></tr></thead><tbody id="pairs"></tbody></table></div></section>
  <section class="card"><h2>Simulations (argent virtuel)</h2><div class="list" id="sims"></div></section>
@@ -82,6 +84,34 @@ async function load(code){
  const data=await decrypt(blob,code);blobSig=sig;return data;
 }
 function ago(iso){const m=Math.max(0,Math.round((Date.now()-new Date(iso))/60000));return m<2?'à l\'instant':m<90?'il y a '+m+' min':m<2880?'il y a '+Math.round(m/60)+' h':'il y a '+Math.round(m/1440)+' j'}
+function stats(d){
+ const H=d.history.filter(h=>Number.isFinite(+h.r)).sort((a,b)=>String(a.closed||a.opened).localeCompare(String(b.closed||b.opened)));
+ const n=H.length;
+ if(!n){$('stn').textContent='Pas encore de trades terminés.';$('st').innerHTML='';$('eq').innerHTML='';$('stg').innerHTML='';return}
+ const rs=H.map(h=>+h.r),sum=a=>a.reduce((x,y)=>x+y,0),tot=sum(rs);
+ const wins=rs.filter(r=>r>0).length,gp=sum(rs.filter(r=>r>0)),gl=-sum(rs.filter(r=>r<0));
+ let cum=0,peak=0,dd=0,run=0,streak=0;const curve=[0];
+ rs.forEach(r=>{cum+=r;curve.push(cum);peak=Math.max(peak,cum);dd=Math.max(dd,peak-cum);if(r<0){run++;streak=Math.max(streak,run)}else run=0});
+ $('stn').textContent='Calculées sur les '+n+' derniers trades terminés (frais et spread non inclus). Moins de 100 trades : à prendre avec prudence.';
+ const pf=gl>0?(gp/gl).toFixed(2):(gp>0?'∞':'—');
+ $('st').innerHTML=[
+  ['Net total',sg(tot)+' R',cls(tot)],['Moyenne par trade',sg(tot/n,2)+' R',cls(tot)],['Taux de gagnants',Math.round(100*wins/n)+' %',''],
+  ['Facteur de profit',pf,(gl>0&&gp/gl<1)?'bad':''],['Baisse maximale','-'+dd.toFixed(1)+' R','bad'],['Pire série de pertes',streak+' de suite',''],
+  ['Meilleur trade',sg(Math.max(...rs),2)+' R','good'],['Pire trade',sg(Math.min(...rs),2)+' R','bad']
+ ].map(([a,b,c])=>`<div class="stat"><small>${a}</small><strong class="${c}">${esc(b)}</strong></div>`).join('');
+ // courbe cumulée
+ const W=640,Hh=150,pad=8,mn=Math.min(...curve),mx=Math.max(...curve),rg=(mx-mn)||1;
+ const X=i=>pad+i/(curve.length-1||1)*(W-2*pad),Y=v=>pad+(mx-v)/rg*(Hh-2*pad);
+ const pts=curve.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ');
+ $('eq').innerHTML=`<div class="note" style="margin-bottom:4px">Courbe cumulée (R)</div><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Courbe cumulée en R"><line x1="${pad}" x2="${W-pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="4 4"/><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="${pts}"/><text x="${W-pad}" y="${Y(curve[curve.length-1])-6}" font-size="11" text-anchor="end" fill="var(--ink)">${sg(curve[curve.length-1])}R</text></svg>`;
+ // groupes
+ const grp=h=>/XAU|EURUSD|JPY/.test(h.pair||'')?'Or, EURUSD, yens':'Cryptos';
+ const hr=h=>{const m=String(h.opened||'').match(/T(\d\d)/);if(!m)return null;const x=+m[1];return x<11?'Ouverts 7–10h':x<15?'Ouverts 11–14h':'Ouverts 15h+'};
+ const sd=h=>/VENTE|SELL/i.test(h.side||'')?'Ventes':'Achats';
+ const G={};const add=(k,r)=>{if(!k)return;const x=G[k]||(G[k]={n:0,w:0,r:0});x.n++;if(r>0)x.w++;x.r+=r};
+ H.forEach(h=>{const r=+h.r;add(grp(h),r);add(sd(h),r);add(hr(h),r)});
+ $('stg').innerHTML=Object.entries(G).map(([k,x])=>`<tr><td>${esc(k)}</td><td>${x.n}</td><td>${x.w}</td><td class="${cls(x.r)}">${sg(x.r)}</td><td class="${cls(x.r)}">${sg(x.r/x.n,2)}</td></tr>`).join('');
+}
 function render(d){
  $('upd').textContent='Mis à jour '+ago(d.updated)+' · '+new Date(d.updated).toLocaleString('fr-FR');
  const todayR=(d.days.find(x=>x.date===d.today)||{r:0}).r;
@@ -102,6 +132,7 @@ function render(d){
  const since=new Date(Date.now()-30*864e5).toISOString().slice(0,10),pm={};
  d.history.filter(h=>(h.closed||'').slice(0,10)>=since).forEach(h=>{const x=pm[h.pair]||(pm[h.pair]={n:0,w:0,r:0});x.n++;if(h.r>0)x.w++;x.r+=+h.r||0});
  $('pairs').innerHTML=Object.entries(pm).sort((a,b)=>b[1].r-a[1].r).map(([p,x])=>`<tr><td>${esc(p)}</td><td>${x.n}</td><td>${x.w}</td><td class="${cls(x.r)}">${sg(x.r)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">—</td></tr>';
+ stats(d);
  const v=d.v8,s=d.straddle;
  $('sims').innerHTML=`<div class="item"><div><b>V8 · BTCUSD</b><small>${v.n} trades clos · solde virtuel ${v.balance==null?'—':(+v.balance).toFixed(2)+' $'}${v.position?' · position ouverte':''}</small></div><div style="text-align:right"><b class="${v.exp_r==null?'':cls(v.exp_r)}">${v.exp_r==null?'—':sg(v.exp_r,2)+' R/trade'}</b><small class="muted">après coûts</small></div></div>
  <div class="item"><div><b>Straddle or 13:30 UTC</b><small>${s.n} trades · ${s.none} jour(s) sans ordre touché</small></div><div style="text-align:right"><b class="${s.exp_news==null?'':cls(s.exp_news)}">${s.exp_news==null?'—':sg(s.exp_news,2)+' R/trade'}</b><small class="muted">coûts annonces · sans coûts ${s.exp_gross==null?'—':sg(s.exp_gross,2)}</small></div></div>`;
