@@ -56,6 +56,7 @@ svg{width:100%;height:auto;display:block}
  <section class="card"><h2>Résultat par jour (R)</h2><div id="chart"></div></section>
  <section class="card"><h2>Statistiques</h2><div class="note" id="stn" style="margin:-4px 0 10px"></div><div class="grid" id="st"></div><div id="eq" style="margin-top:12px"></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Groupe</th><th>Trades</th><th>Gagn.</th><th>Net R</th><th>Moy. R</th></tr></thead><tbody id="stg"></tbody></table></div></section>
+ <section class="card"><h2>Connexion MT5</h2><div id="cx"></div></section>
  <section class="card"><h2>Mes robots (à comparer)</h2><div class="note" style="margin:-4px 0 10px">Chaque stratégie est suivie à part. PF = facteur de profit (gains ÷ pertes) : il doit dépasser 1. Moins de 100 trades : à prendre avec prudence.</div>
   <div class="scroll"><table><thead><tr><th>Robot</th><th>Trades</th><th>Net R</th><th>Moy. R</th><th>Gagn.</th><th>PF</th></tr></thead><tbody id="rb"></tbody></table></div>
   <div id="rbd" style="margin-top:10px;display:grid;gap:8px"></div></section>
@@ -136,6 +137,19 @@ function robots(d){
   det('Straddle or 13h30 UTC','À 13h30 UTC (ouverture de New York), un ordre d\'achat et un ordre de vente sont placés à 1 ATR du prix, avec stop et objectif à 2 ATR. Les ordres expirent après 30 minutes. Simulation sur le coût d\'annonces (2 $).')+
   det('Simulation V8 (BTC)','Test virtuel sur BTCUSD : EMA/RSI et FVG, 20 $ virtuels, coût de 0,05 %. Gardée comme test : à supprimer si le facteur de profit reste sous 1.');
 }
+function connexion(d){
+ const x=d.exec||{mode:'off',account:{},open:[],log:[]},a=x.account||{};
+ const M={off:['Non connecté','bad','L\'exécution automatique n\'est pas activée. Les signaux restent sur Telegram.'],dry:['Essai à blanc','','Les ordres sont calculés et notés, mais rien n\'est envoyé à MT5.'],demo:['Connecté (compte démo)','good','Les signaux du robot principal sont envoyés au compte démo.']};
+ const m=M[x.mode]||M.off;
+ const row=(k,v)=>`<div class="item"><div><small>${k}</small></div><b>${v}</b></div>`;
+ const money=v=>v==null?'—':esc((+v).toFixed(2))+(a.currency?' '+esc(a.currency):'');
+ let h='<div class="list">'+row('État',`<span class="${m[1]}">${m[0]}</span>`)+row('Courtier','Deriv')+row('Plateforme','MT5')+row('Où tourne le robot','Cloud (GitHub)')+
+  (x.mode==='off'?'':row('Compte',a.login?esc(a.login)+(a.server?' · '+esc(a.server):''):'—')+row('Solde',money(a.balance))+row('Équité',money(a.equity))+row('Positions sur MT5',a.open_positions==null?'—':esc(a.open_positions))+row('Lot par ordre',esc(x.lot)))+'</div>';
+ h+='<div class="note" style="margin-top:8px">'+m[2]+(a.error?' <b class="bad">Compte : '+esc(a.error)+'</b>':'')+'</div>';
+ const lg=(x.log||[]).slice().reverse();
+ if(lg.length)h+='<div class="note" style="margin-top:8px"><b>Derniers événements</b></div><div class="list" style="margin-top:4px">'+lg.map(l=>`<div class="item"><div><small>${esc(String(l.t||'').replace('T',' ').slice(0,16))} UTC</small>${esc(l.m)}</div></div>`).join('')+'</div>';
+ $('cx').innerHTML=h;
+}
 function render(d){
  $('upd').textContent='Mis à jour '+ago(d.updated)+' · '+new Date(d.updated).toLocaleString('fr-FR');
  const todayR=(d.days.find(x=>x.date===d.today)||{r:0}).r;
@@ -156,7 +170,7 @@ function render(d){
  const since=new Date(Date.now()-30*864e5).toISOString().slice(0,10),pm={};
  d.history.filter(h=>(h.closed||'').slice(0,10)>=since).forEach(h=>{const x=pm[h.pair]||(pm[h.pair]={n:0,w:0,r:0});x.n++;if(h.r>0)x.w++;x.r+=+h.r||0});
  $('pairs').innerHTML=Object.entries(pm).sort((a,b)=>b[1].r-a[1].r).map(([p,x])=>`<tr><td>${esc(p)}</td><td>${x.n}</td><td>${x.w}</td><td class="${cls(x.r)}">${sg(x.r)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">—</td></tr>';
- stats(d);robots(d);
+ stats(d);robots(d);connexion(d);
  const v=d.v8,s=d.straddle;
  $('sims').innerHTML=`<div class="item"><div><b>V8 · BTCUSD</b><small>${v.n} trades clos · solde virtuel ${v.balance==null?'—':(+v.balance).toFixed(2)+' $'}${v.position?' · position ouverte':''}</small></div><div style="text-align:right"><b class="${v.exp_r==null?'':cls(v.exp_r)}">${v.exp_r==null?'—':sg(v.exp_r,2)+' R/trade'}</b><small class="muted">après coûts</small></div></div>
  <div class="item"><div><b>Straddle or 13:30 UTC</b><small>${s.n} trades · ${s.none} jour(s) sans ordre touché</small></div><div style="text-align:right"><b class="${s.exp_news==null?'':cls(s.exp_news)}">${s.exp_news==null?'—':sg(s.exp_news,2)+' R/trade'}</b><small class="muted">coûts annonces · sans coûts ${s.exp_gross==null?'—':sg(s.exp_gross,2)}</small></div></div>`;
