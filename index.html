@@ -31,6 +31,11 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut
 svg{width:100%;height:auto;display:block}
 .note{font-size:12px;color:var(--muted)}
 [hidden]{display:none!important}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar a,.tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;border-radius:8px;padding:6px 2px;color:var(--muted);font:inherit;font-size:11px;font-weight:600;text-decoration:none;cursor:pointer}
+.tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabbar .on{color:var(--ink)}.tabbar .on svg{stroke:var(--accent)}
 </style>
 </head>
 <body>
@@ -49,30 +54,53 @@ svg{width:100%;height:auto;display:block}
 <div id="app" hidden style="display:grid;gap:14px">
  <header>
   <div><h1>DOUSEY TRADING</h1><div class="sub" id="upd">—</div></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><a href="analyse.html" style="text-decoration:none"><button class="sec" type="button">Analyse</button></a><button class="sec" id="refresh">Actualiser</button><button class="sec" id="out">Verrouiller</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="sec" id="refresh">Actualiser</button></div>
  </header>
- <section class="card"><h2>Aujourd'hui et cette semaine</h2><div class="grid" id="top"></div></section>
- <section class="card"><h2>Signaux en cours</h2><div class="list" id="open"></div></section>
- <section class="card"><h2>Résultat par jour (R)</h2><div id="chart"></div></section>
- <section class="card"><h2>Statistiques</h2><div class="note" id="stn" style="margin:-4px 0 10px"></div><div class="grid" id="st"></div><div id="eq" style="margin-top:12px"></div>
+ <section class="card" data-v="accueil"><h2>Aujourd'hui et cette semaine</h2><div class="grid" id="top"></div></section>
+ <section class="card" data-v="accueil"><h2>Signaux en cours</h2><div class="list" id="open"></div></section>
+ <section class="card" data-v="tableau"><h2>Résultat par jour (R)</h2><div id="chart"></div></section>
+ <section class="card" data-v="performance"><h2>Statistiques</h2><div class="note" id="stn" style="margin:-4px 0 10px"></div><div class="grid" id="st"></div><div id="eq" style="margin-top:12px"></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Groupe</th><th>Trades</th><th>Gagn.</th><th>Net R</th><th>Moy. R</th></tr></thead><tbody id="stg"></tbody></table></div></section>
- <section class="card"><h2>Connexion MT5</h2><div id="cx"></div></section>
- <section class="card"><h2>Mes robots (à comparer)</h2><div class="note" style="margin:-4px 0 10px">Chaque stratégie est suivie à part. PF = facteur de profit (gains ÷ pertes) : il doit dépasser 1. Moins de 100 trades : à prendre avec prudence.</div>
+ <section class="card" data-v="profil"><h2>Profil</h2>
+  <div class="list">
+   <div class="item"><div><small>Accès</small>Espace privé protégé par code</div><span class="pill">actif</span></div>
+   <div class="item"><div><small>Rester connecté sur cet appareil</small><span id="pkeep">—</span></div></div>
+   <div class="item"><div><small>Compte utilisateur (e-mail ou téléphone + mot de passe)</small>Pas encore disponible</div><span class="pill">bientôt</span></div>
+   <div class="item"><div><small>Application</small>DOUSEY TRADING · suivi des robots</div></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="sec" id="out" type="button">Verrouiller</button></div>
+  <p class="note" style="margin-top:10px">Cette application ne passe aucun ordre. Les résultats ne sont pas des conseils en investissement.</p></section>
+ <section class="card" data-v="profil"><h2>Compte MT5</h2><div id="cx"></div></section>
+ <section class="card" data-v="performance"><h2>Mes robots (à comparer)</h2><div class="note" style="margin:-4px 0 10px">Chaque stratégie est suivie à part. PF = facteur de profit (gains ÷ pertes) : il doit dépasser 1. Moins de 100 trades : à prendre avec prudence.</div>
   <div class="scroll"><table><thead><tr><th>Robot</th><th>Trades</th><th>Net R</th><th>Moy. R</th><th>Gagn.</th><th>PF</th></tr></thead><tbody id="rb"></tbody></table></div>
   <div id="rbd" style="margin-top:10px;display:grid;gap:8px"></div></section>
- <section class="card"><h2>Derniers résultats</h2><div class="list" id="last"></div></section>
- <section class="card"><h2>Par actif (30 derniers jours)</h2><div class="scroll"><table><thead><tr><th>Actif</th><th>Trades</th><th>Gagnants</th><th>Net (R)</th></tr></thead><tbody id="pairs"></tbody></table></div></section>
- <section class="card"><h2>Simulations (argent virtuel)</h2><div class="list" id="sims"></div></section>
+ <section class="card" data-v="tableau"><h2>Derniers résultats</h2><div class="list" id="last"></div></section>
+ <section class="card" data-v="tableau"><h2>Par actif (30 derniers jours)</h2><div class="scroll"><table><thead><tr><th>Actif</th><th>Trades</th><th>Gagnants</th><th>Net (R)</th></tr></thead><tbody id="pairs"></tbody></table></div></section>
+ <section class="card" data-v="tableau"><h2>Simulations (argent virtuel)</h2><div class="list" id="sims"></div></section>
  <p class="note">Les résultats sont en R (1R = le risque pris sur un trade), frais et spread non inclus pour les signaux du robot. Cette application ne passe aucun ordre.</p>
  <p class="note"><b>Avertissement : le trading comporte un risque élevé de perte, pouvant aller jusqu'à la totalité du capital. Aucun gain n'est garanti, et les résultats passés ou simulés ne prédisent pas les résultats futurs.</b></p>
 </div>
 </main>
+<nav class="tabbar" id="tabs" hidden aria-label="Navigation">
+ <button type="button" data-t="accueil"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Accueil</button>
+ <button type="button" data-t="tableau"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau</button>
+ <a href="analyse.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Analyse</a>
+ <button type="button" data-t="performance"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Performance</button>
+ <button type="button" data-t="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Profil</button>
+</nav>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sg=(n,d=1)=>Number.isFinite(+n)?((+n>=0?'+':'')+(+n).toFixed(d)):'—';
 const cls=n=>(+n>=0?'good':'bad');
-let blobSig='',code='';
+let blobSig='',code='',view='accueil';
+function showView(v){if(!['accueil','tableau','performance','profil'].includes(v))v='accueil';view=v;
+ document.querySelectorAll('[data-v]').forEach(e=>{e.hidden=e.dataset.v!==v});
+ document.querySelectorAll('#tabs [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===v));
+ try{history.replaceState(null,'','#'+v)}catch(_){}
+ let k='Non';try{if(localStorage.getItem('dousey_code'))k='Oui'}catch(_){}
+ const pk=document.getElementById('pkeep');if(pk)pk.textContent=k;window.scrollTo(0,0)}
+document.querySelectorAll('#tabs [data-t]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.t)));
 function b64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 async function decrypt(blob,code){
  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
@@ -178,13 +206,13 @@ function render(d){
 async function open_(c,remember){
  $('err').textContent='';$('go').disabled=true;$('go').textContent='Vérification…';
  try{const d=await load(c);code=c;if(remember){try{localStorage.setItem('dousey_code',c)}catch(e){}}
-  if(d){render(d)}$('lock').hidden=true;$('app').hidden=false;
+  if(d){render(d)}$('lock').hidden=true;$('app').hidden=false;$('tabs').hidden=false;showView((location.hash||'').slice(1)||view);
  }catch(e){$('err').textContent=e.name==='OperationError'?'Code incorrect.':e.message;try{localStorage.removeItem('dousey_code')}catch(_){}}
  finally{$('go').disabled=false;$('go').textContent='Ouvrir'}
 }
 $('f').addEventListener('submit',e=>{e.preventDefault();open_($('code').value,$('keep').checked)});
 $('refresh').addEventListener('click',async()=>{try{blobSig='';const d=await load(code);if(d)render(d)}catch(e){$('upd').textContent=e.message}});
-$('out').addEventListener('click',()=>{try{localStorage.removeItem('dousey_code')}catch(e){}code='';blobSig='';$('app').hidden=true;$('lock').hidden=false;$('code').value=''});
+$('out').addEventListener('click',()=>{try{localStorage.removeItem('dousey_code')}catch(e){}code='';blobSig='';$('app').hidden=true;$('tabs').hidden=true;$('lock').hidden=false;$('code').value=''});
 setInterval(async()=>{if(code&&!document.hidden){try{const d=await load(code);if(d)render(d)}catch(e){}}},120000);
 try{const c=localStorage.getItem('dousey_code');if(c){$('keep').checked=true;open_(c,true)}}catch(e){}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
