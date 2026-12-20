@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>DOUSEY Scanner</title>
+<style>
+:root{--bg:#f1f4f7;--card:#fff;--ink:#101827;--muted:#66768a;--line:#e1e8ee;--good:#12803f;--bad:#b3243a;--accent:#2b5db0;--chip:#eef2f6}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1420;--card:#152131;--ink:#e8eef6;--muted:#92a3b8;--line:#243449;--good:#38c47c;--bad:#ff7d8d;--accent:#7aa8f5;--chip:#1c2b3e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));padding-block:16px;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto;display:grid;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{margin:0;font-size:20px}h2{margin:0 0 8px;font-size:15px}
+.sub,.note{color:var(--muted);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+button{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;background:transparent;color:var(--ink);cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.good{color:var(--good)}.bad{color:var(--bad)}.muted{color:var(--muted)}
+.ah{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ah b{font-size:16px}
+.conf{font-size:12px;font-weight:700}
+.s{border-top:1px solid var(--line);padding-top:9px;margin-top:9px}
+.s .t{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--chip);white-space:nowrap}
+.pill.sig{background:var(--good);color:#fff}.pill.sigs{background:var(--bad);color:#fff}.pill.wait{background:var(--accent);color:#fff}
+.lv{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:6px}
+.lv div{background:var(--chip);border-radius:9px;padding:6px 8px;font-variant-numeric:tabular-nums}.lv small{display:block;color:var(--muted);font-size:10px}
+#bar{height:4px;background:var(--chip);border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+[hidden]{display:none!important}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:8px;padding:6px 2px;color:var(--muted);font-size:11px;font-weight:600;text-decoration:none}
+.tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabbar .on{color:var(--ink)}.tabbar .on svg{stroke:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><h1>Scanner</h1><div class="sub" id="upd">—</div></div>
+ <button id="go">Actualiser</button>
+</header>
+<section class="card">
+ <h2>Stratégies</h2>
+ <div class="row" id="fs"></div>
+ <div class="row"><button id="only">Signaux seulement</button></div>
+ <p class="note" style="margin:10px 0 0"><b>A · Repli de tendance</b> : tendance H4, repli sur l'EMA50 H1 (comme le robot principal). <b>B · Cassure 55 j</b> : plus haut/bas des 55 derniers jours, dans le sens de la moyenne 200 j. <b>C · Rebond sur niveau</b> : support ou résistance H4 dans le sens de la tendance.</p>
+ <div id="bar" style="margin-top:10px" hidden><i></i></div>
+</section>
+<div id="out" style="display:grid;gap:12px"></div>
+<p class="note">Données publiques Binance (cryptos, et l'or via PAXG). Le forex (EURUSD, yens) n'est pas disponible. « Signal » = les conditions sont réunies maintenant ; « En attente » = niveau d'entrée à surveiller. Ce sont des calculs automatiques, pas des conseils en investissement. L'outil ne passe aucun ordre.</p>
+<p class="note"><b>Avertissement : le trading comporte un risque élevé de perte, pouvant aller jusqu'à la totalité du capital. Aucun gain n'est garanti, et les résultats passés ou simulés ne prédisent pas les résultats futurs.</b></p>
+</main>
+<nav class="tabbar" aria-label="Navigation">
+ <a href="index.html#accueil"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Accueil</a>
+ <a href="index.html#tableau"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau</a>
+ <a href="analyse.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Analyse</a>
+ <a href="scanner.html" class="on"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/><path d="M8 11h6"/></svg>Scanner</a>
+ <a href="index.html#performance"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Performance</a>
+ <a href="index.html#profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Profil</a>
+</nav>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const ASSETS=[['BTCUSDT','BTCUSD'],['ETHUSDT','ETHUSD'],['SOLUSDT','SOLUSD'],['BNBUSDT','BNBUSD'],['XRPUSDT','XRPUSD'],['ADAUSDT','ADAUSD'],['LINKUSDT','LINKUSD'],['DOTUSDT','DOTUSD'],['LTCUSDT','LTCUSD'],['TRXUSDT','TRXUSD'],['BCHUSDT','BCHUSD'],['XMRUSDT','XMRUSD'],['UNIUSDT','UNIUSD'],['ETCUSDT','ETCUSD'],['PAXGUSDT','XAUUSD (or via PAXG)']];
+const HOSTS=['https://api.binance.com','https://data-api.binance.vision'];
+async function klines(sym,tf,limit){
+ let err;
+ for(const h of HOSTS){
+  try{
+   const r=await fetch(`${h}/api/v3/klines?symbol=${sym}&interval=${tf}&limit=${limit}`,{cache:'no-store'});
+   if(!r.ok)throw Error('Erreur '+r.status);
+   const a=await r.json();
+   return a.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4]}));
+  }catch(e){err=e}
+ }
+ throw err;
+}
+
+/* ---------- indicateurs ---------- */
+function ema(v,p){const o=new Array(v.length).fill(NaN);if(v.length<p)return o;let z=0;for(let i=0;i<p;i++)z+=v[i];z/=p;o[p-1]=z;const k=2/(p+1);for(let i=p;i<v.length;i++){z=v[i]*k+z*(1-k);o[i]=z}return o}
+function rsi(c,p=14){const o=new Array(c.length).fill(NaN);if(c.length<=p)return o;let g=0,l=0;for(let i=1;i<=p;i++){const d=c[i]-c[i-1];if(d>=0)g+=d;else l-=d}g/=p;l/=p;o[p]=l===0?100:100-100/(1+g/l);for(let i=p+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(p-1)+Math.max(d,0))/p;l=(l*(p-1)+Math.max(-d,0))/p;o[i]=l===0?100:100-100/(1+g/l)}return o}
+function atr(b,p=14){const o=new Array(b.length).fill(NaN);if(b.length<=p)return o;const tr=i=>Math.max(b[i].h-b[i].l,Math.abs(b[i].h-b[i-1].c),Math.abs(b[i].l-b[i-1].c));let a=0;for(let i=1;i<=p;i++)a+=tr(i);a/=p;o[p]=a;for(let i=p+1;i<b.length;i++){a=(a*(p-1)+tr(i))/p;o[i]=a}return o}
+function adx(b,p=14){const n=b.length,o=new Array(n).fill(NaN);if(n<2*p+1)return o;const pdm=[],mdm=[],tr=[];for(let i=1;i<n;i++){const up=b[i].h-b[i-1].h,dn=b[i-1].l-b[i].l;pdm.push(up>dn&&up>0?up:0);mdm.push(dn>up&&dn>0?dn:0);tr.push(Math.max(b[i].h-b[i].l,Math.abs(b[i].h-b[i-1].c),Math.abs(b[i].l-b[i-1].c)))}
+ let sp=0,sm=0,st_=0;for(let i=0;i<p;i++){sp+=pdm[i];sm+=mdm[i];st_+=tr[i]}
+ const dx=[];const push=()=>{const pi=100*sp/st_,mi=100*sm/st_;dx.push(pi+mi===0?0:100*Math.abs(pi-mi)/(pi+mi))};push();
+ for(let i=p;i<tr.length;i++){sp=sp-sp/p+pdm[i];sm=sm-sm/p+mdm[i];st_=st_-st_/p+tr[i];push()}
+ if(dx.length<p)return o;let a=0;for(let i=0;i<p;i++)a+=dx[i];a/=p;o[2*p]=a;for(let i=p;i<dx.length;i++){a=(a*(p-1)+dx[i])/p;o[i+p+1]=a}return o}
+function last(a){for(let i=a.length-1;i>=0;i--)if(!isNaN(a[i]))return a[i];return NaN}
+
+/* ---------- niveaux et tendance automatique ---------- */
+function pivots(b,L=5){const hi=[],lo=[];for(let i=L;i<b.length-L;i++){let H=true,Lw=true;for(let j=1;j<=L;j++){if(b[i].h<=b[i-j].h||b[i].h<=b[i+j].h)H=false;if(b[i].l>=b[i-j].l||b[i].l>=b[i+j].l)Lw=false}if(H)hi.push(b[i].h);if(Lw)lo.push(b[i].l)}return{hi,lo}}
+function levels(b,price,a){const{hi,lo}=pivots(b.slice(-300));const all=hi.concat(lo).sort((x,y)=>x-y);const tol=(isNaN(a)?price*0.004:a*0.6);const cl=[];for(const v of all){const c=cl[cl.length-1];if(c&&v-c.m<=tol){c.s+=v;c.n++;c.m=c.s/c.n}else cl.push({s:v,n:1,m:v})}
+ const arr=cl.map(c=>({p:c.m,n:c.n}));const up=arr.filter(x=>x.p>price).sort((x,y)=>x.p-y.p).slice(0,3);const dn=arr.filter(x=>x.p<price).sort((x,y)=>y.p-x.p).slice(0,3);return up.concat(dn)}
+function fmt(v){const a=Math.abs(v);return a>=1000?v.toFixed(2):a>=10?v.toFixed(3):a>=1?v.toFixed(4):v.toFixed(5)}
+const SMA=(v,p)=>v.length<p?NaN:v.slice(-p).reduce((a,b)=>a+b,0)/p;
+const sideTxt=d=>d>0?'achat':'vente';
+const R=(d,v)=>v==null?null:v;
+
+/* A : repli de tendance (logique du robot principal) */
+function stratA(D){
+ const c4=D.h4.map(b=>b.c),e50=last(ema(c4,50)),e200=last(ema(c4,200)),ax=last(adx(D.h4));
+ if(isNaN(e200)||isNaN(ax))return null;
+ const dir=e50>e200?1:-1;
+ if(ax<22)return{st:'none',txt:'Tendance H4 trop faible (ADX '+ax.toFixed(0)+', il faut au moins 22).'};
+ const c1=D.h1.map(b=>b.c),e=last(ema(c1,50)),a=last(atr(D.h1)),r=last(rsi(c1)),p=c1[c1.length-1],l3=D.h1.slice(-3);
+ const near=dir>0?(Math.min(...l3.map(b=>b.l))<=e+0.2*a&&p>e):(Math.max(...l3.map(b=>b.h))>=e-0.2*a&&p<e);
+ const rsiOk=dir>0?r<=55:r>=45;
+ const side=dir>0?p>e:p<e;
+ if(!side)return{st:'none',dir,txt:'Tendance H4 '+(dir>0?'haussière':'baissière')+' mais le prix est de l\'autre côté de l\'EMA50 H1 : on attend que ça se remette en place.'};
+ const sig=near&&rsiOk,entry=sig?p:e,risk=1.2*a;
+ return{st:sig?'sig':'wait',dir,entry,sl:entry-dir*risk,tp1:entry+dir*risk,tp2:entry+dir*2*risk,
+  txt:sig?'Repli sur l\'EMA50 H1 avec RSI '+r.toFixed(0)+' : conditions réunies.':'Attendre un repli vers l\'EMA50 H1 ('+fmt(e)+'), RSI actuel '+r.toFixed(0)+'.'};
+}
+/* B : cassure sur 55 jours */
+function stratB(D){
+ const d=D.d1;if(d.length<210)return null;
+ const cl=d.map(b=>b.c),sma=SMA(cl,200),p=cl[cl.length-1],prev=d.slice(-56,-1);
+ const hi=Math.max(...prev.map(b=>b.h)),lo=Math.min(...prev.map(b=>b.l)),a=last(atr(d));
+ const dir=p>sma?1:-1,entry=dir>0?hi:lo,sl=entry-dir*2*a;
+ const ex=dir>0?Math.min(...d.slice(-20).map(b=>b.l)):Math.max(...d.slice(-20).map(b=>b.h));
+ const broke=dir>0?p>=entry:p<=entry,gap=Math.abs(p-entry);
+ const base={dir,entry,sl,tp1:null,tp2:null};
+ const ext='Sortie si le prix casse '+fmt(ex)+' (extrême des 20 jours). Pas de take profit : style lent.';
+ if(broke&&gap>a)return{...base,st:'none',txt:'Cassure déjà trop avancée (plus d\'1 ATR au-delà du niveau).'};
+ if(broke)return{...base,st:'sig',txt:'Cassure en cours du '+(dir>0?'plus haut':'plus bas')+' des 55 jours. '+ext};
+ return{...base,st:'wait',txt:'À '+(100*gap/p).toFixed(1)+' % du niveau de cassure. '+ext};
+}
+/* C : rebond sur support ou résistance H4 */
+function stratC(D){
+ const b=D.h4,c4=b.map(x=>x.c),e50=last(ema(c4,50)),e200=last(ema(c4,200));
+ if(isNaN(e200))return null;
+ const dir=e50>e200?1:-1,p=c4[c4.length-1],a=last(atr(b)),L=levels(b,p,a);
+ const up=L.filter(x=>x.p>p).sort((x,y)=>x.p-y.p),dn=L.filter(x=>x.p<p).sort((x,y)=>y.p-x.p);
+ const lvl=dir>0?dn[0]:up[0],tg=dir>0?up:dn;
+ if(!lvl||!tg.length)return{st:'none',dir,txt:'Pas de niveau net autour du prix.'};
+ const entry=lvl.p,sl=entry-dir*0.5*a,risk=Math.abs(entry-sl),t1=tg[0].p,rr=Math.abs(t1-entry)/risk;
+ if(rr<1.5)return{st:'none',dir,txt:'Objectif trop proche du niveau (gain/risque '+rr.toFixed(1)+', il faut au moins 1,5).'};
+ const near=Math.abs(p-entry)<=0.3*a;
+ return{st:near?'sig':'wait',dir,entry,sl,tp1:t1,tp2:tg[1]?tg[1].p:null,
+  txt:(dir>0?'Support':'Résistance')+' H4 à '+fmt(entry)+(lvl.n>1?' (touché '+lvl.n+' fois)':'')+' · gain/risque jusqu\'à TP1 : '+rr.toFixed(1)+'.'};
+}
+const STRATS=[['A','Repli de tendance',stratA],['B','Cassure 55 j',stratB],['C','Rebond sur niveau',stratC]];
+
+/* chargement */
+let RES=[],fs='ALL',only=false,busy=false;
+async function loadAsset([sym,name]){
+ const [h1,h4,d1]=await Promise.all([klines(sym,'1h',300),klines(sym,'4h',300),klines(sym,'1d',300)]);
+ const D={h1,h4,d1},out={name,p:h1[h1.length-1].c,s:{}};
+ for(const[k,,f]of STRATS){try{out.s[k]=f(D)}catch(e){out.s[k]=null}}
+ return out;
+}
+async function run(){
+ if(busy)return;busy=true;$('go').disabled=true;const bar=$('bar');bar.hidden=false;
+ const res=[];let done=0;const q=ASSETS.slice(),errs=[];
+ async function w(){while(q.length){const a=q.shift();try{res.push(await loadAsset(a))}catch(e){errs.push(a[1])}done++;bar.firstElementChild.style.width=(100*done/ASSETS.length)+'%';}}
+ await Promise.all([w(),w(),w()]);
+ RES=res;bar.hidden=true;busy=false;$('go').disabled=false;
+ $('upd').textContent='Calculé à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(errs.length?' · indisponibles : '+errs.join(', '):'');
+ render();
+}
+/* affichage */
+const pillTxt={sig:d=>'Signal '+sideTxt(d),wait:d=>'En attente · '+sideTxt(d),none:()=>'Aucun'};
+function render(){
+ const ks=fs==='ALL'?STRATS.map(s=>s[0]):[fs];
+ const rows=RES.map(r=>{
+  const act=ks.map(k=>r.s[k]).filter(x=>x&&x.st!=='none'&&x.dir);
+  const nl=act.filter(x=>x.dir>0).length,ns=act.filter(x=>x.dir<0).length;
+  const sg=ks.filter(k=>r.s[k]&&r.s[k].st==='sig').length;
+  return{r,ks,nl,ns,sg,score:sg*10+Math.max(nl,ns)};
+ }).filter(x=>!only||x.sg>0).sort((a,b)=>b.score-a.score);
+ $('out').innerHTML=rows.map(({r,ks,nl,ns})=>{
+  const m=Math.max(nl,ns),c=m<1?'':`<span class="conf ${nl>=ns?'good':'bad'}">${nl>=ns?'▲ Achat':'▼ Vente'} ${m}/${ks.length}</span>`;
+  const body=ks.map(k=>{const s=r.s[k],nm=STRATS.find(t=>t[0]===k);
+   if(!s)return `<div class="s"><div class="t"><b>${k} · ${nm[1]}</b><span class="pill">Pas assez de données</span></div></div>`;
+   const cl=s.st==='sig'?(s.dir>0?'sig':'sigs'):s.st==='wait'?'wait':'';
+   const lv=s.st==='none'||s.entry==null?'':`<div class="lv"><div><small>Entrée</small>${fmt(s.entry)}</div><div><small>Stop (SL)</small>${fmt(s.sl)}</div>${s.tp1!=null?`<div><small>TP1</small>${fmt(s.tp1)}</div>`:''}${s.tp2!=null?`<div><small>TP2</small>${fmt(s.tp2)}</div>`:''}</div>`;
+   return `<div class="s"><div class="t"><b>${k} · ${nm[1]}</b><span class="pill ${cl}">${pillTxt[s.st](s.dir)}</span></div>${lv}<div class="note" style="margin-top:5px">${s.txt}</div></div>`}).join('');
+  return `<section class="card"><div class="ah"><b>${r.name}</b><span class="muted">${fmt(r.p)}</span>${c}</div>${body}</section>`}).join('')||'<div class="card muted">'+(RES.length?'Aucun signal pour le moment.':'Chargement…')+'</div>';
+}
+$('fs').innerHTML=[['ALL','Toutes'],...STRATS.map(s=>[s[0],s[0]+' · '+s[1]])].map(([k,t])=>`<button data-k="${k}"${k==='ALL'?' class="on"':''}>${t}</button>`).join('');
+$('fs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fs=b.dataset.k;[...$('fs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
+$('only').addEventListener('click',e=>{only=!only;e.currentTarget.classList.toggle('on',only);render()});
+$('go').addEventListener('click',run);
+run();
+})();
+</script>
+</body>
+</html>
