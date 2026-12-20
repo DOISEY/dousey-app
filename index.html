@@ -20,7 +20,7 @@ h1{margin:0;font-size:20px;letter-spacing:.3px}h2{margin:0 0 10px;font-size:15px
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .stat{background:var(--chip);border-radius:11px;padding:11px}.stat small{display:block;color:var(--muted);font-size:11px}.stat strong{display:block;font-size:20px;margin-top:3px;font-variant-numeric:tabular-nums}
 .good{color:var(--good)}.bad{color:var(--bad)}.muted{color:var(--muted)}
-input[type=password]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=password],input[type=number],select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 button{border:0;border-radius:10px;padding:11px 15px;font:inherit;font-weight:700;background:var(--accent);color:#fff;cursor:pointer}
 button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 label.chk{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
@@ -57,9 +57,15 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="sec" id="refresh">Actualiser</button></div>
  </header>
  <section class="card" data-v="accueil"><h2>Aujourd'hui et cette semaine</h2><div class="grid" id="top"></div></section>
+ <section class="card" data-v="accueil"><h2>Risque total ouvert</h2><div id="rk"></div></section>
  <section class="card" data-v="accueil"><h2>Signaux en cours</h2><div class="list" id="open"></div></section>
+ <section class="card" data-v="accueil"><h2>Calculateur de taille de position</h2>
+  <div style="display:grid;gap:10px">
+   <select id="cp"><option value="">Choisir une position ou un signal (facultatif)</option></select>
+   <div class="grid"><label class="note">Capital<input id="ccap" type="number" inputmode="decimal" step="any" min="0" placeholder="ex. 1000"></label><label class="note">Risque par trade (%)<input id="crk" type="number" inputmode="decimal" step="any" min="0" placeholder="0.25"></label><label class="note">Prix d'entrée<input id="cen" type="number" inputmode="decimal" step="any" min="0"></label><label class="note">Stop loss<input id="cst" type="number" inputmode="decimal" step="any" min="0"></label></div>
+   <div id="cout"></div></div></section>
  <section class="card" data-v="tableau"><h2>Résultat par jour (R)</h2><div id="chart"></div></section>
- <section class="card" data-v="performance"><h2>Statistiques</h2><div class="note" id="stn" style="margin:-4px 0 10px"></div><div class="grid" id="st"></div><div id="eq" style="margin-top:12px"></div>
+ <section class="card" data-v="performance"><h2>Statistiques du repli H1 (en observation)</h2><div class="note" id="stn" style="margin:-4px 0 10px"></div><div class="grid" id="st"></div><div id="eq" style="margin-top:12px"></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Groupe</th><th>Trades</th><th>Gagn.</th><th>Net R</th><th>Moy. R</th></tr></thead><tbody id="stg"></tbody></table></div></section>
  <section class="card" data-v="profil"><h2>Profil</h2>
   <div class="list">
@@ -71,6 +77,8 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="sec" id="out" type="button">Verrouiller</button></div>
   <p class="note" style="margin-top:10px">Cette application ne passe aucun ordre. Les résultats ne sont pas des conseils en investissement.</p></section>
  <section class="card" data-v="profil"><h2>Compte MT5</h2><div id="cx"></div></section>
+ <section class="card" data-v="performance"><h2>Tendance journalière : réel contre attendu</h2><div id="rv"></div></section>
+ <section class="card" data-v="performance"><h2>Cryptos contre autres actifs</h2><div id="cs"></div></section>
  <section class="card" data-v="performance"><h2>Mes robots (à comparer)</h2><div class="note" style="margin:-4px 0 10px">Chaque stratégie est suivie à part. PF = facteur de profit (gains ÷ pertes) : il doit dépasser 1. Moins de 100 trades : à prendre avec prudence.</div>
   <div class="scroll"><table><thead><tr><th>Robot</th><th>Trades</th><th>Net R</th><th>Moy. R</th><th>Gagn.</th><th>PF</th></tr></thead><tbody id="rb"></tbody></table></div>
   <div id="rbd" style="margin-top:10px;display:grid;gap:8px"></div></section>
@@ -94,7 +102,13 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sg=(n,d=1)=>Number.isFinite(+n)?((+n>=0?'+':'')+(+n).toFixed(d)):'—';
 const cls=n=>(+n>=0?'good':'bad');
-let blobSig='',code='',view='accueil';
+let blobSig='',code='',view='accueil',LAST=null;
+const NONC=/^(XAU|XAG|USOIL|UKOIL|EURUSD|GBPUSD|AUDUSD|NZDUSD|USD(JPY|CHF|CAD)|[A-Z]{3}JPY)/,CAP=6;
+const isCr=p=>!NONC.test(String(p||''));
+function cfg(){let c={cap:'',risk:0.25};try{Object.assign(c,JSON.parse(localStorage.getItem('dousey_cfg')||'{}'))}catch(_){}return c}
+function saveCfg(c){try{localStorage.setItem('dousey_cfg',JSON.stringify(c))}catch(_){}}
+const fnum=v=>{v=+v;if(!Number.isFinite(v))return '—';const a=Math.abs(v);return a>=1000?v.toLocaleString('fr-FR',{maximumFractionDigits:0}):a>=100?v.toFixed(2):a>=1?v.toFixed(3):v.toPrecision(4)};
+const stat=(a,b,c='')=>`<div class="stat"><small>${a}</small><strong class="${c}">${esc(b)}</strong></div>`;
 function showView(v){if(!['accueil','tableau','performance','profil'].includes(v))v='accueil';view=v;
  document.querySelectorAll('[data-v]').forEach(e=>{e.hidden=e.dataset.v!==v});
  document.querySelectorAll('#tabs [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===v));
@@ -123,13 +137,13 @@ function stats(d){
  if(!n){$('stn').textContent='Pas encore de trades terminés.';$('st').innerHTML='';$('eq').innerHTML='';$('stg').innerHTML='';return}
  const rs=H.map(h=>+h.r),sum=a=>a.reduce((x,y)=>x+y,0),tot=sum(rs);
  const wins=rs.filter(r=>r>0).length,gp=sum(rs.filter(r=>r>0)),gl=-sum(rs.filter(r=>r<0));
- let cum=0,peak=0,dd=0,run=0,streak=0;const curve=[0];
- rs.forEach(r=>{cum+=r;curve.push(cum);peak=Math.max(peak,cum);dd=Math.max(dd,peak-cum);if(r<0){run++;streak=Math.max(streak,run)}else run=0});
+ let cum=0,peak=0,dd=0,run=0,streak=0;const curve=[0],ddc=[0];
+ rs.forEach(r=>{cum+=r;curve.push(cum);peak=Math.max(peak,cum);dd=Math.max(dd,peak-cum);ddc.push(peak-cum);if(r<0){run++;streak=Math.max(streak,run)}else run=0});
  $('stn').textContent='Calculées sur les '+n+' derniers trades terminés (frais et spread non inclus). Moins de 100 trades : à prendre avec prudence.';
  const pf=gl>0?(gp/gl).toFixed(2):(gp>0?'∞':'—');
  $('st').innerHTML=[
   ['Net total',sg(tot)+' R',cls(tot)],['Moyenne par trade',sg(tot/n,2)+' R',cls(tot)],['Taux de gagnants',Math.round(100*wins/n)+' %',''],
-  ['Facteur de profit',pf,(gl>0&&gp/gl<1)?'bad':''],['Baisse maximale','-'+dd.toFixed(1)+' R','bad'],['Pire série de pertes',streak+' de suite',''],
+  ['Facteur de profit',pf,(gl>0&&gp/gl<1)?'bad':''],['Baisse maximale','-'+dd.toFixed(1)+' R','bad'],['Baisse actuelle','-'+(peak-cum).toFixed(1)+' R',(peak-cum)>0?'bad':''],['Pire série de pertes',streak+' de suite',''],
   ['Meilleur trade',sg(Math.max(...rs),2)+' R','good'],['Pire trade',sg(Math.min(...rs),2)+' R','bad']
  ].map(([a,b,c])=>`<div class="stat"><small>${a}</small><strong class="${c}">${esc(b)}</strong></div>`).join('');
  // courbe cumulée
@@ -137,8 +151,12 @@ function stats(d){
  const X=i=>pad+i/(curve.length-1||1)*(W-2*pad),Y=v=>pad+(mx-v)/rg*(Hh-2*pad);
  const pts=curve.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ');
  $('eq').innerHTML=`<div class="note" style="margin-bottom:4px">Courbe cumulée (R)</div><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Courbe cumulée en R"><line x1="${pad}" x2="${W-pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="4 4"/><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="${pts}"/><text x="${W-pad}" y="${Y(curve[curve.length-1])-6}" font-size="11" text-anchor="end" fill="var(--ink)">${sg(curve[curve.length-1])}R</text></svg>`;
+ // baisse depuis le plus haut
+ const Hd=70,pm=Math.max(1,...ddc),Xd=i=>pad+i/(ddc.length-1||1)*(W-2*pad),Yd=v=>6+v/pm*(Hd-12);
+ const area=pad+',6 '+ddc.map((v,i)=>Xd(i).toFixed(1)+','+Yd(v).toFixed(1)).join(' ')+' '+(W-pad)+',6';
+ $('eq').innerHTML+=`<div class="note" style="margin:10px 0 4px">Baisse depuis le plus haut (R) · actuelle -${(peak-cum).toFixed(1)} R · maximale -${dd.toFixed(1)} R</div><svg viewBox="0 0 ${W} ${Hd}" role="img" aria-label="Baisse depuis le plus haut en R"><line x1="${pad}" x2="${W-pad}" y1="6" y2="6" stroke="var(--line)"/><polygon points="${area}" fill="var(--bad)" fill-opacity=".22" stroke="var(--bad)" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
  // groupes
- const grp=h=>/XAU|EURUSD|JPY/.test(h.pair||'')?'Or, EURUSD, yens':'Cryptos';
+ const grp=h=>isCr(h.pair)?'Cryptos':'Or, pétrole, forex';
  const hr=h=>{const m=String(h.opened||'').match(/T(\d\d)/);if(!m)return null;const x=+m[1];return x<11?'Ouverts 7–10h':x<15?'Ouverts 11–14h':'Ouverts 15h+'};
  const sd=h=>/VENTE|SELL/i.test(h.side||'')?'Ventes':'Achats';
  const G={};const add=(k,r)=>{if(!k)return;const x=G[k]||(G[k]={n:0,w:0,r:0});x.n++;if(r>0)x.w++;x.r+=r};
@@ -153,20 +171,93 @@ function robots(d){
  const sg_=d.straddle,str=calc(sg_.n,sg_.net_news??(sg_.exp_news==null?0:sg_.exp_news*sg_.n),sg_.wins??null,sg_.gp??0,sg_.gl??0);
  if(sg_.wins==null){str.wr=null;str.pf=null}
  const v=d.v8,v8={n:v.n,net:v.exp_r==null?null:v.exp_r*v.n,avg:v.exp_r,wr:null,pf:null};
- const rows=[['Robot principal',main],['Tendance journalière',dayly],['Straddle or 13h30',str],['Simulation V8 (BTC, test)',v8]];
+ const rows=[['Repli H1 (robot principal)',main],['Tendance journalière',dayly],['Straddle or 13h30',str],['Simulation V8 (BTC, test)',v8]];
  const f=(x,k)=>x==null||x[k]==null?'—':k==='pf'?(x.pf===Infinity?'∞':x.pf.toFixed(2)):k==='wr'?x.wr+' %':k==='n'?x.n:sg(x[k],k==='avg'?2:1);
- $('rb').innerHTML=rows.map(([nm,x])=>`<tr><td style="white-space:normal">${esc(nm)}${nm==='Tendance journalière'&&dl&&dl.open&&dl.open.length?'<br><small class="muted">+'+dl.open.length+' ouvertes</small>':''}</td><td>${f(x,'n')}</td><td class="${x&&x.net!=null?cls(x.net):''}">${f(x,'net')}</td><td class="${x&&x.avg!=null?cls(x.avg):''}">${f(x,'avg')}</td><td>${f(x,'wr')}</td><td class="${x&&x.pf!=null&&x.pf<1?'bad':''}">${f(x,'pf')}</td></tr>`).join('');
+ $('rb').innerHTML=rows.map(([nm,x])=>`<tr><td style="white-space:normal">${esc(nm)}${nm==='Tendance journalière'&&dl&&dl.open&&dl.open.length?'<br><small class="muted">+'+dl.open.length+' ouvertes</small>':''}${nm.startsWith('Repli')?'<br><small class="muted">En observation : négatif sur 2 ans de test</small>':''}${nm==='Tendance journalière'?'<br><small class="muted">Meilleur candidat : positif sur 10 ans de test, à confirmer en démo</small>':''}</td><td>${f(x,'n')}</td><td class="${x&&x.net!=null?cls(x.net):''}">${f(x,'net')}</td><td class="${x&&x.avg!=null?cls(x.avg):''}">${f(x,'avg')}</td><td>${f(x,'wr')}</td><td class="${x&&x.pf!=null&&x.pf<1?'bad':''}">${f(x,'pf')}</td></tr>`).join('');
  const fp=v=>{v=+v;if(!Number.isFinite(v))return '—';return v>=100?v.toFixed(2):v>=1?v.toFixed(3):v.toPrecision(4)};
  const ops=(dl&&dl.open)||[];const lat=ops.filter(p=>p.r!=null);const latS=lat.reduce((a,p)=>a+p.r,0);
  const closedR=dl&&dl.net!=null?+dl.net:0,totR=closedR+latS;const bil=ops.length?'<div class="grid" style="margin-top:10px"><div class="stat"><small>Fermées ('+(dl?dl.n:0)+')</small><strong class="'+cls(closedR)+'">'+sg(closedR)+' R</strong></div><div class="stat"><small>Latent ('+lat.length+')</small><strong class="'+cls(latS)+'">'+sg(latS)+' R</strong></div><div class="stat"><small>Total</small><strong class="'+cls(totR)+'">'+sg(totR)+' R</strong></div></div><div class="note" style="margin-top:4px">Total = positions fermées + gain ou perte latent des positions ouvertes. Avant frais, spread et swaps. Le latent peut disparaître si le prix repart en sens inverse.</div>':'';
  const open=ops.length?bil+'<div class="note" style="margin-top:8px"><b>'+ops.length+' positions ouvertes</b>'+(lat.length?' · gain ou perte latent : <b class="'+cls(latS)+'">'+sg(latS,1)+' R</b> au total':'')+'. Beaucoup vont dans le même sens : c\'est en grande partie un seul pari sur le marché.</div><div class="list" style="margin-top:6px">'+ops.map(p=>`<div class="item"><div><b>${esc(p.pair)} ${p.side===1?'ACHAT':'VENTE'}</b><small>Entrée ${fp(p.entry)} · stop ${fp(p.stop)}${p.last!=null?' · dernier '+fp(p.last):''}</small></div>${p.r!=null?`<b class="${cls(p.r)}" style="white-space:nowrap">${sg(p.r,1)} R</b>`:'<span class="muted">—</span>'}</div>`).join('')+'</div>':'';
  const det=(t,txt,extra='')=>`<details class="card" style="padding:10px 12px;background:var(--chip)"><summary style="cursor:pointer;font-weight:700">${t}</summary><div class="note" style="margin-top:6px">${txt}</div>${extra}</details>`;
  $('rbd').innerHTML=
-  det('Robot principal','Tendance H4 (EMA50 au-dessus ou sous EMA200, ADX d\'au moins 22), repli H1 sur l\'EMA50 avec RSI, confirmation M15, déclencheur M5. Stop à 1,2 ATR H1, TP1 à 1R (la moitié est fermée, stop à l\'entrée), TP2 à 2R. Un seul signal par famille d\'actifs corrélés.')+
-  det('Tendance journalière','Cassure du plus haut ou du plus bas des 55 derniers jours, dans le sens de la moyenne à 200 jours. Stop à 2 ATR journalier, pas de take profit : on sort quand le prix casse le plus bas (ou haut) des 20 derniers jours. Style lent : environ 30 % de gagnants, des gains plus gros que les pertes.',open)+
+  det('Repli H1 (robot principal) · en observation','Tendance H4 (EMA50 au-dessus ou sous EMA200, ADX d\'au moins 22), repli H1 sur l\'EMA50 avec RSI, confirmation M15, déclencheur M5. Stop à 1,2 ATR H1, TP1 à 1R (la moitié est fermée, stop à l\'entrée), TP2 à 2R. Un seul signal par famille d\'actifs corrélés. Statut : en observation. Tests sur 2 ans (1 406 signaux, frais 0,10 R) : -245 R, aucun actif positif sur 9, avec un ou deux TP. À ne pas utiliser en argent réel.')+
+  det('Tendance journalière','Cassure du plus haut ou du plus bas des 55 derniers jours, dans le sens de la moyenne à 200 jours. Stop à 2 ATR journalier, pas de take profit : on sort quand le prix casse le plus bas (ou haut) des 20 derniers jours. Style lent : environ 30 % de gagnants, des gains plus gros que les pertes. Test sur 10 ans (20 actifs, frais 0,10 %) : +596 R, mais 98 % du gain vient des cryptos, 2020 pèse plus de la moitié et les swaps ne sont pas comptés. Plafond : 6 cryptos ouvertes dans le même sens. Risque conseillé : 0,25 % par trade, en démo d\'abord.',open)+
   det('Straddle or 13h30 UTC','À 13h30 UTC (ouverture de New York), un ordre d\'achat et un ordre de vente sont placés à 1 ATR du prix, avec stop et objectif à 2 ATR. Les ordres expirent après 30 minutes. Simulation sur le coût d\'annonces (2 $).')+
   det('Simulation V8 (BTC)','Test virtuel sur BTCUSD : EMA/RSI et FVG, 20 $ virtuels, coût de 0,05 %. Gardée comme test : à supprimer si le facteur de profit reste sous 1.');
 }
+function risque(d){
+ const dl=d.daily,ops=(dl&&dl.open)||[],rk=+cfg().risk>0?+cfg().risk:0.25;
+ const nm=(d.open||[]).length?'<div class="note" style="margin-top:6px">+ '+d.open.length+' signal(aux) du repli H1 en cours (en observation).</div>':'';
+ if(!ops.length){$('rk').innerHTML='<div class="muted">Aucune position ouverte pour la tendance journalière.</div>'+nm;return}
+ const cb=ops.filter(p=>isCr(p.pair)&&p.side===1).length,cs=ops.filter(p=>isCr(p.pair)&&p.side===-1).length,au=ops.length-cb-cs;
+ const over=Math.max(cb,cs)>CAP,lat=ops.filter(p=>p.r!=null).reduce((a,p)=>a+p.r,0);
+ $('rk').innerHTML='<div class="grid">'+stat('Positions ouvertes',ops.length)+stat('Risque cumulé',ops.length+' R',over?'bad':'')+stat('Cryptos en vente',cs,cs>CAP?'bad':'')+stat('Cryptos en achat',cb,cb>CAP?'bad':'')+stat('Autres actifs',au)+stat('Gain latent',sg(lat)+' R',cls(lat))+'</div>'+
+  '<div class="note" style="margin-top:8px">À '+rk+' % par trade, '+ops.length+' positions engagent environ <b>'+(ops.length*rk).toFixed(1)+' %</b> du capital si tous les stops tombaient depuis l\'entrée (1 R par position).</div>'+
+  (over?'<div class="note" style="margin-top:6px"><b class="bad">Plafond dépassé</b> : '+Math.max(cb,cs)+' cryptos ouvertes dans le même sens (maximum '+CAP+'). C\'est en pratique un seul pari sur le marché crypto. Le robot ne prend aucun nouveau signal crypto dans ce sens tant qu\'il y en a plus de '+CAP+'.</div>':'<div class="note" style="margin-top:6px">Dans la limite de '+CAP+' cryptos ouvertes par sens.</div>')+nm;
+}
+function curveSVG(rs,title){
+ let cum=0,peak=0,dd=0,run=0,st=0;const cv=[0];
+ rs.forEach(r=>{cum+=r;cv.push(cum);peak=Math.max(peak,cum);dd=Math.max(dd,peak-cum);if(r<0){run++;st=Math.max(st,run)}else run=0});
+ const W=640,Hh=110,pad=8,mn=Math.min(...cv),mx=Math.max(...cv),rg=(mx-mn)||1,X=i=>pad+i/(cv.length-1||1)*(W-2*pad),Y=v=>pad+(mx-v)/rg*(Hh-2*pad);
+ const pts=cv.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ');
+ return{dd,st,cur:peak-cum,html:`<div class="note" style="margin:8px 0 4px">${title}</div><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${title}"><line x1="${pad}" x2="${W-pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="4 4"/><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="${pts}"/></svg>`};
+}
+function reel(d){
+ const dl=d.daily;if(!dl){$('rv').innerHTML='<div class="muted">Pas de données pour la tendance journalière.</div>';return}
+ const n=+dl.n||0,w=+dl.wins||0,gp=+dl.gp||0,gl=+dl.gl||0,net=+dl.net||0,pf=gl>0?gp/gl:(gp>0?Infinity:null);
+ const hs=Array.isArray(dl.hist)?dl.hist.filter(h=>Number.isFinite(+h.r)).slice().sort((a,b)=>String(a.out||'').localeCompare(String(b.out||''))):[];
+ const cv=hs.length?curveSVG(hs.map(h=>+h.r),'Courbe cumulée des trades fermés (R)'):null;
+ const row=(a,b,c)=>`<tr><td style="white-space:normal">${a}</td><td><b>${b}</b></td><td class="muted" style="white-space:normal">${c}</td></tr>`;
+ let verdict;
+ if(n<30)verdict='Trop tôt pour comparer : moins de 30 trades fermés. Avec environ 30 % de gagnants, une série de 5 pertes de suite arrive à peu près 1 fois sur 6 : c\'est normal.';
+ else if(n<100)verdict='Indicatif : continuez la démo jusqu\'à 100 trades fermés avant de conclure.';
+ else if(pf!=null&&pf<1)verdict='En dessous du test : le facteur de profit est sous 1. Ne passez pas en réel sans comprendre pourquoi.';
+ else if(pf!=null&&pf<1.3)verdict='Positif mais nettement sous le test (facteur de profit 2,3). À surveiller.';
+ else verdict='Cohérent avec le test.';
+ $('rv').innerHTML='<div class="scroll"><table><thead><tr><th>Mesure</th><th>Démo</th><th>Test 10 ans</th></tr></thead><tbody>'+
+  row('Trades fermés',n,'100 ou plus pour juger')+
+  row('Gagnants',n?Math.round(100*w/n)+' %':'—','environ 30 %')+
+  row('Gain moyen d\'un gagnant',w?sg(gp/w,2)+' R':'—','+4,8 R')+
+  row('Perte moyenne d\'un perdant',n-w>0?sg(-gl/(n-w),2)+' R':'—','-0,9 R')+
+  row('Facteur de profit',pf==null?'—':pf===Infinity?'∞':pf.toFixed(2),'2,3')+
+  row('Net des trades fermés',sg(net)+' R','—')+
+  row('Baisse maximale',cv?'-'+cv.dd.toFixed(1)+' R':'—','-54 R avec plafond de 6 cryptos (-77 R sans)')+
+  row('Baisse actuelle',cv?'-'+cv.cur.toFixed(1)+' R':'—','—')+
+  row('Pire série de pertes',cv?cv.st+' de suite':'—','longues séries normales')+
+  '</tbody></table></div><div class="note" style="margin-top:8px"><b>'+verdict+'</b></div>'+(cv?cv.html:'<div class="note" style="margin-top:6px">Baisse, courbe et série de pertes : disponibles quand le robot publie l\'historique des trades fermés de la tendance journalière (champ <code>hist</code>).</div>')+
+  '<div class="note" style="margin-top:6px">Le gain latent des positions ouvertes n\'est pas compté ici. Le test passé ne garantit pas le futur.</div>';
+}
+function split(d){
+ const H=d.history.filter(h=>Number.isFinite(+h.r)),dl=d.daily,ops=(dl&&dl.open)||[],hs=Array.isArray(dl&&dl.hist)?dl.hist:[];
+ const agg=(arr,f)=>arr.reduce((a,x)=>{a.n++;a.r+=f(x);return a},{n:0,r:0});
+ const cell=a=>a.n?a.n+' · <b class="'+cls(a.r)+'">'+sg(a.r)+' R</b>':'—';
+ const rows=[
+  ['Repli H1 : trades fermés',agg(H.filter(h=>isCr(h.pair)),h=>+h.r),agg(H.filter(h=>!isCr(h.pair)),h=>+h.r)],
+  ['Tendance journalière : positions ouvertes (latent)',agg(ops.filter(p=>isCr(p.pair)&&p.r!=null),p=>p.r),agg(ops.filter(p=>!isCr(p.pair)&&p.r!=null),p=>p.r)]];
+ if(hs.length)rows.push(['Tendance journalière : trades fermés',agg(hs.filter(h=>isCr(h.name)),h=>+h.r),agg(hs.filter(h=>!isCr(h.name)),h=>+h.r)]);
+ $('cs').innerHTML='<div class="scroll"><table><thead><tr><th>Stratégie</th><th>Cryptos</th><th>Autres actifs</th></tr></thead><tbody>'+
+  rows.map(([a,x,y])=>'<tr><td style="white-space:normal">'+a+'</td><td>'+cell(x)+'</td><td>'+cell(y)+'</td></tr>').join('')+
+  '<tr><td style="white-space:normal" class="muted">Test 10 ans, tendance journalière</td><td class="muted">564 · +583 R</td><td class="muted">162 · +13 R</td></tr></tbody></table></div>'+
+  '<div class="note" style="margin-top:8px">Colonnes : nombre de trades · net en R. Dans le test sur 10 ans, presque tout l\'avantage vient des cryptos ; on ne peut pas en déduire qu\'elles continueront à tendre autant.</div>';
+}
+function calcFill(d){
+ const sel=$('cp'),cur=sel.value,items=[];
+ ((d.daily&&d.daily.open)||[]).forEach(p=>{if(+p.entry>0&&+p.stop>0)items.push([p.pair+' '+(p.side===1?'ACHAT':'VENTE')+' (tendance journalière)',+p.entry,+p.stop])});
+ (d.open||[]).forEach(s=>{if(+s.entry>0&&+s.sl>0)items.push([s.pair+' '+s.side+' (repli H1)',+s.entry,+s.sl])});
+ sel.innerHTML='<option value="">Choisir une position ou un signal (facultatif)</option>'+items.map((x,i)=>'<option value="'+i+'">'+esc(x[0])+'</option>').join('');
+ sel._items=items;if(cur&&items[+cur])sel.value=cur;
+}
+function calcRun(){
+ const cap=+$('ccap').value,rk=+$('crk').value,e=+$('cen').value,s=+$('cst').value,out=$('cout');
+ if(!(cap>0&&rk>0&&e>0&&s>0)||e===s){out.innerHTML='<div class="note">Entrez le capital, le risque, le prix d\'entrée et le stop.</div>';return}
+ const amt=cap*rk/100,dist=Math.abs(e-s),units=amt/dist,val=units*e,lev=val/cap;
+ out.innerHTML='<div class="grid">'+stat('Montant risqué',fnum(amt))+stat('Distance au stop',(100*dist/e).toFixed(2)+' %')+stat('Taille (unités)',fnum(units))+stat('Valeur de la position',fnum(val))+'</div>'+
+  '<div class="note" style="margin-top:8px">Sens : '+(s<e?'achat':'vente')+' · la position vaut '+(lev<0.1?lev.toFixed(2):lev.toFixed(1))+' × le capital'+(lev>1?' : il faut du levier, vérifiez la marge demandée.':'.')+' Valable pour les actifs cotés en dollars. Pour USDJPY, GBPJPY et EURJPY, multipliez la taille par le cours USDJPY. Vérifiez la taille de contrat et le lot minimum chez Deriv. Le risque est mesuré jusqu\'au stop, hors spread, glissement et swaps.</div>';
+}
+(function(){const c=cfg();$('ccap').value=c.cap||'';$('crk').value=c.risk||0.25;
+ $('cp').addEventListener('change',()=>{const it=($('cp')._items||[])[+$('cp').value];if(it){$('cen').value=it[1];$('cst').value=it[2]}calcRun()});
+ ['ccap','crk','cen','cst'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='ccap'||id==='crk')saveCfg({cap:$('ccap').value,risk:$('crk').value});if(id==='crk'&&LAST)risque(LAST);calcRun()}));
+ calcRun()})();
 function connexion(d){
  const x=d.exec||{mode:'off',account:{},open:[],log:[]},a=x.account||{};
  const M={off:['Non connecté','bad','L\'exécution automatique n\'est pas activée. Les signaux restent sur Telegram.'],dry:['Essai à blanc','','Les ordres sont calculés et notés, mais rien n\'est envoyé à MT5.'],demo:['Connecté (compte démo)','good','Les signaux du robot principal sont envoyés au compte démo.']};
@@ -200,7 +291,7 @@ function render(d){
  const since=new Date(Date.now()-30*864e5).toISOString().slice(0,10),pm={};
  d.history.filter(h=>(h.closed||'').slice(0,10)>=since).forEach(h=>{const x=pm[h.pair]||(pm[h.pair]={n:0,w:0,r:0});x.n++;if(h.r>0)x.w++;x.r+=+h.r||0});
  $('pairs').innerHTML=Object.entries(pm).sort((a,b)=>b[1].r-a[1].r).map(([p,x])=>`<tr><td>${esc(p)}</td><td>${x.n}</td><td>${x.w}</td><td class="${cls(x.r)}">${sg(x.r)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">—</td></tr>';
- stats(d);robots(d);connexion(d);
+ stats(d);robots(d);connexion(d);LAST=d;risque(d);reel(d);split(d);calcFill(d);
  const v=d.v8,s=d.straddle;
  $('sims').innerHTML=`<div class="item"><div><b>V8 · BTCUSD</b><small>${v.n} trades clos · solde virtuel ${v.balance==null?'—':(+v.balance).toFixed(2)+' $'}${v.position?' · position ouverte':''}</small></div><div style="text-align:right"><b class="${v.exp_r==null?'':cls(v.exp_r)}">${v.exp_r==null?'—':sg(v.exp_r,2)+' R/trade'}</b><small class="muted">après coûts</small></div></div>
  <div class="item"><div><b>Straddle or 13:30 UTC</b><small>${s.n} trades · ${s.none} jour(s) sans ordre touché</small></div><div style="text-align:right"><b class="${s.exp_news==null?'':cls(s.exp_news)}">${s.exp_news==null?'—':sg(s.exp_news,2)+' R/trade'}</b><small class="muted">coûts annonces · sans coûts ${s.exp_gross==null?'—':sg(s.exp_gross,2)}</small></div></div>`;
