@@ -38,7 +38,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 <header><h1>Indices Deriv : D1 → M15</h1><div class="sub">BOS + Order Block + FVG sur D1, confirmation et entrée sur M15 · historique public Deriv · aucun ordre réel</div></header>
 <section class="card"><h2>Indices</h2><div class="row" id="as"></div></section>
 <section class="card"><h2>Test sur le passé</h2>
- <div class="row"><label class="note">Jours <select id="days"><option>90</option><option>180</option><option selected>365</option><option>730</option></select></label>
+ <div class="row"><label class="note">Jours <select id="days"><option>90</option><option selected>180</option><option>365</option><option>730</option></select></label>
  <label class="note">Frais (R/trade) <input id="cost" type="number" step="0.01" min="0" value="0.05"></label></div>
  <div class="row"><label class="note">Stop loss <select id="slm"><option value="zone">Au-delà de la zone D1</option><option value="m15">Bougie M15 de confirmation</option></select></label>
  <label class="note">TP2 <select id="tp2"><option value="2" selected>2 R</option><option value="3">3 R</option></select></label></div>
@@ -151,13 +151,13 @@ const WS_URLS=['wss://api.derivws.com/trading/v1/options/ws/public','wss://ws.de
 async function openWs(){let err;
  for(const u of WS_URLS){try{return await new Promise((res,rej)=>{let s;try{s=new WebSocket(u)}catch(e){return rej(e)}
   const to=setTimeout(()=>{try{s.close()}catch(_){}rej(new Error('délai dépassé'))},8000);
-  s.onopen=()=>{clearTimeout(to);res(s)};s.onerror=()=>{clearTimeout(to);rej(new Error('connexion refusée'))}})}catch(e){err=e}}
+  s.onopen=()=>{clearTimeout(to);s._url=u;res(s)};s.onerror=()=>{clearTimeout(to);rej(new Error('connexion refusée'))}})}catch(e){err=e}}
  throw new Error('connexion Deriv impossible ('+(err?err.message:'?')+'). Essayez en Wi-Fi, sans VPN ni bloqueur de publicités')}
 function req(s,msg){return new Promise((res,rej)=>{const id=++RID;msg.req_id=id;const to=setTimeout(()=>{s.removeEventListener('message',h);rej(new Error('Deriv ne répond pas'))},20000);
- function h(ev){const d=JSON.parse(ev.data);if(d.req_id!==id)return;clearTimeout(to);s.removeEventListener('message',h);d.error?rej(new Error(d.error.message)):res(d)}
+ function h(ev){const d=JSON.parse(ev.data);if(d.req_id!==id)return;clearTimeout(to);s.removeEventListener('message',h);if(d.error){const e=new Error(d.error.message||d.error.code||'erreur Deriv');e.code=d.error.code;rej(e)}else res(d)}
  s.addEventListener('message',h);s.send(JSON.stringify(msg))})}
 async function candles(s,sym,gran,total){let out=[],end='latest';
- while(out.length<total){const n=Math.min(5000,total-out.length),d=await req(s,{ticks_history:sym,adjust_start_time:1,count:n,end,granularity:gran,style:'candles'}),c=d.candles||[];
+ while(out.length<total){const n=Math.min(5000,total-out.length);let d;for(let k=0;;k++){try{d=await req(s,{ticks_history:sym,adjust_start_time:1,count:n,end,granularity:gran,style:'candles'});break}catch(e){if(k>=3||!/rate|limit/i.test((e.code||'')+e.message))throw e;await new Promise(r=>setTimeout(r,2500))}}const c=d.candles||[];
   if(!c.length)break;out=c.concat(out);end=c[0].epoch-1;await new Promise(r=>setTimeout(r,120))}
  const now=Date.now()/1000,b={t:[],o:[],h:[],l:[],c:[]};
  out=out.slice(-total);
@@ -196,13 +196,13 @@ $('bt').addEventListener('click',async()=>{
  busy=true;$('bt').disabled=true;$('bar').hidden=false;$('btout').innerHTML='';
  const days=+$('days').value,cost=+$('cost').value||0,slMode=$('slm').value,bmode=$('bm').value,useH4=$('h4').value==='1';P.TP2=+$('tp2').value;
  const data=[],errs=[];let ws;
- try{ws=await openWs();
+ try{ws=await openWs();$('bts').textContent='Connecté à '+(ws._url.includes('api.derivws.com')?'api.derivws.com':'ws.derivws.com')+'…';
   for(let i=0;i<list.length;i++){const [nm,sym]=list[i];$('bts').textContent=`Chargement ${nm} (${i+1}/${list.length})…`;$('bar').firstElementChild.style.width=(100*i/list.length)+'%';
    try{const Z=await candles(ws,sym,86400,Math.min(5000,days+300)),E=await candles(ws,sym,900,Math.min(48000,days*96));
     if(Z.t.length<120||E.t.length<500)throw new Error('pas assez de données');
     data.push({nm,Z,E,zb:d1Bias(Z,bmode),F:useH4?h4Dir(E):null})}catch(x){errs.push(nm+' ('+x.message+')')}}
   try{ws.close()}catch(_){}
-  if(!data.length)throw new Error('aucune donnée téléchargée');
+  if(!data.length)throw new Error('aucune donnée téléchargée. Détail : '+errs.join(' ; '));
   $('bts').textContent='Calcul…';await new Promise(r=>setTimeout(r,30));
   const t0=Math.min(...data.map(d=>d.E.t[0])),t1=Math.max(...data.map(d=>d.E.t[d.E.t.length-1])),res=[];
   for(const [label,br,ov] of VARS){const rows=[];for(const d of data)for(const tr of simAsset2(d.Z,d.E,d.zb,d.F,br,ov,slMode))rows.push([d.nm,tr[0],tr[1]]);
